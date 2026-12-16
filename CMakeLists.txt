@@ -28,3 +28,4 @@ add_subdirectory(matrix)
 # headers only; hexagon_types.h and hvx_hexagon_protos.h ship with clang
 # itself, so no Hexagon SDK is needed.
 add_subdirectory(mojo-hello)
+add_subdirectory(calculator-hvx)
