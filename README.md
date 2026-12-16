@@ -14,14 +14,17 @@ Status:
   sudo apt install cmake
   ```
 
-- **clang** / **lld** (LLVM) — compiler and linker; LLVM 18 or later recommended
+- **clang** / **lld** (LLVM) — compiler and linker; LLVM 18 or later for the
+  three upstream samples, LLVM 22 or later for the extended HVX samples
+  (Hexagon v81 support first shipped in clang 22).
 
   ```
   sudo apt install clang lld
   ```
 
-  Or install the latest release from https://apt.llvm.org/ and use versioned
-  binaries (e.g. `clang-18`, `ld.lld-18`).
+  If your distro's clang is older than 22, install the latest release from
+  https://apt.llvm.org/ and use the versioned binaries (e.g. `clang-22`,
+  `ld.lld-22`); pass `-DCMAKE_C_COMPILER=clang-22` to cmake.
 
 - **qaic** — Qualcomm IDL compiler used to generate skel/stub sources from `.idl` files
 
@@ -71,6 +74,74 @@ Example for hello-world:
 ```
 # on target:
 ./hexagon_test
+```
+
+---
+
+## Extended samples (HVX, Mojo, library-level)
+
+In addition to the three upstream samples (`hello-world`, `calculator`,
+`matrix`), this tree carries four more that illustrate different ways to
+get work onto the DSP's HVX unit. All four build against upstream clang
+and the public FastRPC headers only — no Hexagon SDK required.
+
+| Sample             | Shows                                               | HVX in your code                  | Extra deps                      |
+|--------------------|-----------------------------------------------------|-----------------------------------|---------------------------------|
+| `mojo-hello`       | Saxpy i32/f32: plain C vs a Mojo kernel             | none in `ref.c` — compiler auto-vectorizes with `-fvectorize`; Mojo IR for the kernel | nothing beyond the base deps |
+| `calculator-hvx`   | int16 → int64 sum reduction, scalar vs HVX          | explicit `Q6_*` intrinsics from clang | nothing |
+| `matrix-hvx`       | int32 elementwise matrix add, scalar vs HVX         | explicit `Q6_*` intrinsics from clang | nothing |
+| `qhl-hello`        | HVX `sin()` via QHL's `qhmath_hvx_sin_af`           | none — the library does it        | `-DQHLHUB_ROOT=<path>` (QHLHub checkout) |
+
+### The four ways to get HVX
+
+From the least HVX in user code to the most:
+
+1. **`-fvectorize` + plain C** (`mojo-hello/ref.c`). Loop body stays scalar;
+   `-mv81 -mhvx=v81 -mhvx-length=128B -fvectorize -O3` tells clang to emit
+   HVX instructions itself. The simplest path — no HVX types, no intrinsics.
+2. **A high-level kernel language** (`mojo-hello/kernels.mojo`). Written in
+   Mojo with `SIMD[DType.*, 32]` operations, compiled down to the same HVX
+   instructions. The repo ships the pre-generated LLVM IR (`hex.ll`) so no
+   Mojo compiler is needed just to build.
+3. **Explicit clang HVX intrinsics** (`calculator-hvx`, `matrix-hvx`). The
+   `Q6_*` macros in `<hvx_hexagon_protos.h>` each map 1:1 to one HVX
+   instruction, but it's still C — no inline assembly.
+4. **A hand-tuned HVX library** (`qhl-hello` → QHL's `qhmath_hvx`). Zero HVX
+   in user code; a single function call reaches a pre-optimized kernel.
+
+### Build
+
+The extended samples need **clang 22 or later** — the `-mv81 -mhvx=v81
+-mhvx-length=128B` flags all four pass to the Hexagon back end rely on
+v81 support that first shipped in clang 22. Older clangs still build the
+three upstream samples, but the four extended ones will fail with
+`unknown argument '-mv81'`. Point cmake at a clang 22+ binary:
+
+```
+cmake -B build -DCMAKE_C_COMPILER=clang-22
+cmake --build build
+```
+
+Add `-DQHLHUB_ROOT=/path/to/QHLHub` to also build `qhl-hello`.
+
+### Picking a DSP architecture
+
+The extended samples target **v81** (Snapdragon X2 Elite / 8 Gen 4+). The
+arch is encoded in each sample's `CMakeLists.txt` as the `-mv81 -mhvx=v81
+-mhvx-length=128B` compile options on the `*_skel` target. For an older
+DSP (v73 / v75 / v79) edit those three flags in each extended sample.
+`qhl-hello` additionally passes `-mhvx-ieee-fp` for the IEEE float HVX
+instructions that QHL's `qhmath_hvx_sin_af` emits.
+
+### Run
+
+Same as the upstream samples — each test takes `-d <domain>` where `3` is
+CDSP (default) and `0` is ADSP. Make sure the matching `lib<name>_skel.so`
+is on the DSP's library search path:
+
+```
+cd build/<sample>
+ADSP_LIBRARY_PATH=$PWD DSP_LIBRARY_PATH=$PWD ./<sample>_test
 ```
 
 ## License
