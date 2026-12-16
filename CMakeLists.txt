@@ -29,3 +29,4 @@ add_subdirectory(matrix)
 # itself, so no Hexagon SDK is needed.
 add_subdirectory(mojo-hello)
 add_subdirectory(calculator-hvx)
+add_subdirectory(matrix-hvx)

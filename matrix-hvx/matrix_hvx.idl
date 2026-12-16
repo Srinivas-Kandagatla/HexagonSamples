@@ -1,0 +1,19 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Elementwise int32 matrix addition on the DSP, scalar and HVX versions
+// for comparison. Matrix multiply is left for a later HMX sample.
+
+#include "AEEStdDef.idl"
+#include "remote.idl"
+
+const string IDL_VERSION = "1.0.0";
+
+interface matrix_hvx : remote_handle64 {
+    // use_hvx: 0 = scalar loop, 1 = HVX intrinsic path.
+    AEEResult add(in long use_hvx,
+                  in sequence<long> a, in sequence<long> b,
+                  in long rows, in long cols,
+                  rout sequence<long> result,
+                  rout uint64 cycles);
+};
