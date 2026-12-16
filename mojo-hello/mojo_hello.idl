@@ -1,0 +1,19 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Smallest useful FastRPC interface: elementwise float32 add on the DSP,
+// implemented by a Mojo HVX kernel (kernels.mojo, pre-compiled to hex.ll).
+
+#include "AEEStdDef.idl"
+#include "remote.idl"
+
+const string IDL_VERSION = "1.0.0";
+
+interface mojo_hello : remote_handle64 {
+    // y[i] += x[i], run on the DSP by a Mojo-authored HVX kernel.
+    // pcycles is the DSP cycle count for the loop.
+    AEEResult vec_add_f32(
+        in sequence<float> x,
+        inrout sequence<float> y,
+        rout uint64 pcycles);
+};

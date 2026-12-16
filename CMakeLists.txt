@@ -23,3 +23,8 @@ include(HexagonSample)
 add_subdirectory(hello-world)
 add_subdirectory(calculator)
 add_subdirectory(matrix)
+
+# Extended samples. Built against upstream clang and the public FastRPC
+# headers only; hexagon_types.h and hvx_hexagon_protos.h ship with clang
+# itself, so no Hexagon SDK is needed.
+add_subdirectory(mojo-hello)
