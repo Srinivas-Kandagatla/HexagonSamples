@@ -1,0 +1,17 @@
+// Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Computes sin() on an array using QHL's HVX math library (qhmath_hvx_sin_af),
+// so the sample code itself has zero intrinsics and zero assembly - the
+// library does all the HVX work.
+
+#include "AEEStdDef.idl"
+#include "remote.idl"
+
+const string IDL_VERSION = "1.0.0";
+
+interface qhl_hello : remote_handle64 {
+    AEEResult sin_f32(in sequence<float> input,
+                      rout sequence<float> output,
+                      rout uint64 cycles);
+};

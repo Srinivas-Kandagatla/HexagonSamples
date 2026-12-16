@@ -30,3 +30,9 @@ add_subdirectory(matrix)
 add_subdirectory(mojo-hello)
 add_subdirectory(calculator-hvx)
 add_subdirectory(matrix-hvx)
+
+# qhl-hello also needs a QHLHub checkout; its own CMakeLists fails loud
+# if -DQHLHUB_ROOT is not passed.
+if(QHLHUB_ROOT)
+    add_subdirectory(qhl-hello)
+endif()
