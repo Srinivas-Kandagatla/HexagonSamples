@@ -32,15 +32,48 @@ target_compile_options(mojo_hello_test PRIVATE -include "${_types_hdr}")
 set(_kernels "${CMAKE_CURRENT_SOURCE_DIR}/kernels.mojo")
 set(_hex_obj "${CMAKE_CURRENT_BINARY_DIR}/hex.o")
 
-if(MOJO)
+set(_mojo_flags
+    build --emit=llvm
+    --target-triple=hexagon-unknown-unknown-elf
+    --target-cpu=hexagonv81
+    --target-features=+hvx,+hvx-length128b,+hvx-qfloat,+hvxv81,+v81,-long-calls)
+
+# Stock Mojo releases (e.g. from pip) have no Hexagon backend and fail
+# with "target 'hexagon-unknown-unknown-elf' is not supported by this
+# build". Probe once at configure time with the exact build command and
+# fall back to the checked-in IR instead of failing mid-build. The
+# result is cached per MOJO path; change -DMOJO to re-probe.
+if(MOJO AND NOT MOJO_HEXAGON_OK_FOR STREQUAL "${MOJO}")
+    set(_probe_ll "${CMAKE_CURRENT_BINARY_DIR}/mojo-probe/hex.ll")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mojo-probe")
+    message(STATUS "Checking ${MOJO} for Hexagon codegen")
+    execute_process(
+        COMMAND ${MOJO} ${_mojo_flags} ${_kernels} -o ${_probe_ll}
+        RESULT_VARIABLE _mojo_rc
+        OUTPUT_VARIABLE _mojo_out
+        ERROR_VARIABLE  _mojo_out
+        TIMEOUT 300)
+    if(_mojo_rc EQUAL 0 AND EXISTS "${_probe_ll}")
+        message(STATUS "Checking ${MOJO} for Hexagon codegen - yes")
+        set(MOJO_HEXAGON_OK_FOR "${MOJO}" CACHE INTERNAL "")
+    else()
+        string(STRIP "${_mojo_out}" _mojo_out)
+        message(WARNING
+            "mojo-hello: ${MOJO} cannot build kernels.mojo for Hexagon "
+            "(exit: ${_mojo_rc}):\n${_mojo_out}\n"
+            "Falling back to the checked-in mojo-hello/hex.ll. Hexagon "
+            "codegen needs a mojo built from Modular's Dragonfly plugin "
+            "(https://github.com/modular/modular, plugins/dragonfly/).")
+        unset(MOJO_HEXAGON_OK_FOR CACHE)
+    endif()
+    file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/mojo-probe")
+endif()
+
+if(MOJO AND MOJO_HEXAGON_OK_FOR STREQUAL "${MOJO}")
     set(_hex_ll "${CMAKE_CURRENT_BINARY_DIR}/hex.ll")
     add_custom_command(
         OUTPUT  ${_hex_ll}
-        COMMAND ${MOJO} build --emit=llvm
-                --target-triple=hexagon-unknown-unknown-elf
-                --target-cpu=hexagonv81
-                --target-features=+hvx,+hvx-length128b,+hvx-qfloat,+hvxv81,+v81,-long-calls
-                ${_kernels} -o ${_hex_ll}
+        COMMAND ${MOJO} ${_mojo_flags} ${_kernels} -o ${_hex_ll}
         DEPENDS ${_kernels}
         COMMENT "mojo -> Hexagon LLVM IR (kernels.mojo)"
         VERBATIM)
