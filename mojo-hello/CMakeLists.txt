@@ -9,8 +9,12 @@
 # to regenerate the IR from kernels.mojo instead - then only clang + a
 # Mojo build with Hexagon codegen are needed, still no Hexagon SDK.
 #
-# Native Hexagon codegen lives in Modular's `mojo` compiler from the
-# Dragonfly plugin at https://github.com/modular/modular. A worked
+# Stock `mojo` has no Hexagon backend. Hexagon codegen comes from the
+# Dragonfly compiler plugin (libmojo-compiler-plugin.so), built from
+# plugins/dragonfly/ in https://github.com/modular/modular and loaded by a
+# matching nightly `mojo` through MODULAR_MOJO_MAX_MOJO_PLUGIN_PATHS, with
+# the `max` package installed alongside. Keep that variable exported for
+# both configure and build; see the README for the exact steps. A worked
 # end-to-end example (Mojo kernel plus FastRPC skel for Snapdragon X2
 # Elite's on-device Hexagon NPU) lives there at
 # plugins/dragonfly/examples/hexagon-ondevice/.
@@ -62,8 +66,12 @@ if(MOJO AND NOT MOJO_HEXAGON_OK_FOR STREQUAL "${MOJO}")
             "mojo-hello: ${MOJO} cannot build kernels.mojo for Hexagon "
             "(exit: ${_mojo_rc}):\n${_mojo_out}\n"
             "Falling back to the checked-in mojo-hello/hex.ll. Hexagon "
-            "codegen needs a mojo built from Modular's Dragonfly plugin "
-            "(https://github.com/modular/modular, plugins/dragonfly/).")
+            "codegen needs Modular's Dragonfly compiler plugin "
+            "(libmojo-compiler-plugin.so from plugins/dragonfly/ in "
+            "https://github.com/modular/modular) exported in "
+            "MODULAR_MOJO_MAX_MOJO_PLUGIN_PATHS, a nightly mojo matching "
+            "the plugin's source revision, and the `max` package. "
+            "See mojo-hello in README.md.")
         unset(MOJO_HEXAGON_OK_FOR CACHE)
     endif()
     file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/mojo-probe")

@@ -87,7 +87,7 @@ and the public FastRPC headers only — no Hexagon SDK required.
 
 | Sample             | Shows                                               | HVX in your code                  | Extra deps                      |
 |--------------------|-----------------------------------------------------|-----------------------------------|---------------------------------|
-| `mojo-hello`       | Saxpy i32/f32: plain C vs a Mojo kernel             | none in `ref.c` — compiler auto-vectorizes with `-fvectorize`; Mojo IR for the kernel | nothing beyond the base deps |
+| `mojo-hello`       | float32 elementwise add (`y += x`) by a Mojo kernel, checked against a host reference | none in C — the Mojo kernel's 32-lane loads/stores lower to HVX | nothing beyond the base deps (`-DMOJO` to regenerate the IR) |
 | `calculator-hvx`   | int16 → int64 sum reduction, scalar vs HVX          | explicit `Q6_*` intrinsics from clang | nothing |
 | `matrix-hvx`       | int32 elementwise matrix add, scalar vs HVX         | explicit `Q6_*` intrinsics from clang | nothing |
 | `qhl-hello`        | HVX `sin()` via QHL's `qhmath_hvx_sin_af`           | none — the library does it        | `-DQHLHUB_ROOT=<path>` (QHLHub checkout) |
@@ -96,13 +96,16 @@ and the public FastRPC headers only — no Hexagon SDK required.
 
 From the least HVX in user code to the most:
 
-1. **`-fvectorize` + plain C** (`mojo-hello/ref.c`). Loop body stays scalar;
-   `-mv81 -mhvx=v81 -mhvx-length=128B -fvectorize -O3` tells clang to emit
-   HVX instructions itself. The simplest path — no HVX types, no intrinsics.
+1. **`-fvectorize` + plain C** (no sample in this tree). Loop body stays
+   scalar; `-mv81 -mhvx=v81 -mhvx-length=128B -fvectorize -O3` tells clang to
+   emit HVX instructions itself. The simplest path — no HVX types, no
+   intrinsics.
 2. **A high-level kernel language** (`mojo-hello/kernels.mojo`). Written in
-   Mojo with `SIMD[DType.*, 32]` operations, compiled down to the same HVX
-   instructions. The repo ships the pre-generated LLVM IR (`hex.ll`) so no
-   Mojo compiler is needed just to build.
+   Mojo with 32-lane `unsafe_load`/`unsafe_store` on float32 (one 128-byte
+   HVX vector each), compiled down to HVX instructions. The repo ships the
+   pre-generated LLVM IR (`hex.ll`) so no Mojo compiler is needed just to
+   build; see
+   [Regenerating the Mojo IR](#regenerating-the-mojo-ir) to rebuild it.
 3. **Explicit clang HVX intrinsics** (`calculator-hvx`, `matrix-hvx`). The
    `Q6_*` macros in `<hvx_hexagon_protos.h>` each map 1:1 to one HVX
    instruction, but it's still C — no inline assembly.
@@ -123,6 +126,60 @@ cmake --build build
 ```
 
 Add `-DQHLHUB_ROOT=/path/to/QHLHub` to also build `qhl-hello`.
+
+### Regenerating the Mojo IR
+
+By default `mojo-hello` links the checked-in `mojo-hello/hex.ll`, so no
+Mojo compiler is needed. Pass `-DMOJO=/path/to/mojo` to regenerate it from
+`kernels.mojo` instead. That needs a `mojo` that can target Hexagon, and
+**the stock `mojo` from PyPI cannot**: it fails with
+`target 'hexagon-unknown-unknown-elf' is not supported by this build`.
+
+Hexagon codegen is a compiler plugin, not a separate `mojo` build:
+
+1. Build the Dragonfly compiler plugin from Modular's monorepo. It lives
+   on `main` only; no Mojo release tag carries it yet.
+
+   ```
+   git clone https://github.com/modular/modular.git && cd modular
+   ./bazelw build //plugins/dragonfly/Mojo:mojo-compiler-plugin
+   ```
+
+2. Install the nightly `mojo` that this checkout pins (the latest
+   `[Release] Pin lockfiles to Mojo <version>` commit names it), plus the
+   matching `max`. Without `max` the build stops with
+   `please install MAX for accelerator support`.
+
+   ```
+   pip install --pre "mojo==<version>" "max==<matching version>" \
+       --extra-index-url https://whl.modular.com/nightly/simple/
+   ```
+
+3. Point `mojo` at the plugin, then check that it lists `hexagon`:
+
+   ```
+   export MODULAR_MOJO_MAX_MOJO_PLUGIN_PATHS=$(realpath \
+       bazel-bin/plugins/dragonfly/Mojo/libmojo-compiler-plugin.so)
+   mojo build --print-supported-targets | grep hexagon
+   ```
+
+4. Configure with `-DMOJO`, keeping the variable exported for the build
+   too, because both steps run `mojo`:
+
+   ```
+   cmake -B build -DCMAKE_C_COMPILER=clang-22 -DMOJO=$(which mojo)
+   cmake --build build --target mojo_hello_skel
+   ```
+
+At configure time CMake compiles `kernels.mojo` once with the same command
+the build uses. On success it prints
+`Checking <mojo> for Hexagon codegen - yes`. On failure it prints a warning
+with `mojo`'s error and falls back to the checked-in `hex.ll`, so the
+build still succeeds. The result is cached per `MOJO` path; change
+`-DMOJO` to check again.
+
+Tested with `mojo` 1.4.0.dev2026122405, `max` 27.1.0.dev2026122405 and
+the plugin built from the matching `main` commit, on Linux aarch64.
 
 ### Picking a DSP architecture
 

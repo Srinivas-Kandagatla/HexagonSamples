@@ -1,8 +1,9 @@
 # Smallest useful Mojo-on-Hexagon kernel: elementwise add in float32.
-# Compile to LLVM IR with tools/mojo2hex.sh (see mojo-hexagon repo) and
-# feed the IR straight to clang --target=hexagon.
+# CMakeLists.txt compiles it to LLVM IR when -DMOJO is given (that needs
+# Modular's Hexagon compiler plugin, see the README) and feeds the IR
+# straight to clang --target=hexagon. hex.ll is the checked-in output.
 
-comptime P = Pointer[Float32, MutUntrackedOrigin]
+comptime P = Pointer[Float32, MutUnsafeUntrackedOrigin]
 
 @export("mojo_vec_add_f32")
 def mojo_vec_add_f32(n: Int32, x: P, y: P) abi("C"):
@@ -15,5 +16,5 @@ def mojo_vec_add_f32(n: Int32, x: P, y: P) abi("C"):
         i += 32
     # Scalar tail.
     while i < Int(n):
-        y[unsafe_offset=i] += x[unsafe_offset=i]
+        y.unsafe_offset(i)[] += x.unsafe_offset(i)[]
         i += 1
