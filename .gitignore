@@ -1,5 +1,6 @@
 # cmake out-of-tree build
 build/
+build_*/
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake

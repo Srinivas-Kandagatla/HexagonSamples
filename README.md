@@ -135,7 +135,9 @@ Mojo compiler is needed. Pass `-DMOJO=/path/to/mojo` to regenerate it from
 **the stock `mojo` from PyPI cannot**: it fails with
 `target 'hexagon-unknown-unknown-elf' is not supported by this build`.
 
-Hexagon codegen is a compiler plugin, not a separate `mojo` build:
+Hexagon codegen is a compiler plugin, not a separate `mojo` build.
+`tools/build-mojo-hello.sh` runs all of the steps below, reusing any
+piece that already exists (see its header for overrides). By hand:
 
 1. Build the Dragonfly compiler plugin from Modular's monorepo. It lives
    on `main` only; no Mojo release tag carries it yet.
